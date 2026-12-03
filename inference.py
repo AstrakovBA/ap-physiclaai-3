@@ -52,26 +52,21 @@ def load_rl_policy(checkpoint_path: str, device: str) -> RLPolicy:
 
 
 def run_episode_bc(env, policy, device, seed):
-    """Один эпизод closed-loop инференса BC-модели (см. Урок 6).
-
-    API среды этого проекта (не gym-стайл):
-      ``obs = env.reset(seed=seed)``            — кадр HWC uint8 [0,255];
-      ``obs, success, done = env.step(action)`` — три значения.
-
-    TODO: реализуйте цикл управления на ``range(env.episode_length)``:
-      1) преобразуйте наблюдение HWC uint8 [0,255] в BCHW float32 [0,1]:
-         переставьте оси, добавьте размерность батча, разделите на 255 и
-         перенесите тензор на ``device``;
-      2) получите действие БЕЗ градиентов: ``with torch.no_grad(): action = policy(...)``,
-         приведите к numpy: ``.squeeze(0).cpu().numpy()``;
-      3) сделайте шаг среды: ``obs, success, done = env.step(action)``;
-      4) если ``done`` — верните ``(success, step + 1)``.
-    Если эпизод не завершился за ``env.episode_length`` шагов — верните
-    ``(False, env.episode_length)``.
-    """
-    raise NotImplementedError(
-        "Реализуйте цикл closed-loop инференса BC-модели (см. Урок 6)."
-    )
+    obs = env.reset(seed=seed)
+    for step in range(env.episode_length):
+        obs_tensor = (
+            torch.from_numpy(obs)
+            .permute(2, 0, 1)
+            .unsqueeze(0)
+            .to(device=device, dtype=torch.float32)
+            .div(255.0)
+        )
+        with torch.no_grad():
+            action = policy(obs_tensor).squeeze(0).cpu().numpy()
+        obs, success, done = env.step(action)
+        if done:
+            return success, step + 1
+    return False, env.episode_length
 
 
 def run_episode_rl(env, policy, device, seed):
